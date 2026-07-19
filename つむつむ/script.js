@@ -17,24 +17,50 @@ const FACE_TYPES = [
   { id:4, name:'ラブ',     color:'#FF7B54', image:null },
 ];
 
-function setFaceImage(typeId, url){
-  const img = new Image();
-  img.onload = ()=>{ FACE_TYPES[typeId].image = img; };
-  img.onerror = ()=>{
-    console.warn(`表情画像が見つかりません(プレースホルダー描画を使用します): ${url}`);
-  };
-  img.src = url;
+// --- テーマ設定 ---
+// ゲーム開始時にどちらかのテーマがランダムに選ばれます。
+// 顔画像は assets/images/<フォルダ名>/ 以下に置いてください。
+// BGMは assets/audio/ 以下に置いてください。
+// テーマを増やすにはこの配列に要素を追加するだけでOKです。
+const SKIN_SETS = [
+  {
+    name: 'themeA',
+    folder: 'assets/images/themeA',
+    files: ['face0.png', 'face2.png', 'face3.png', 'face4.png', 'face5.png'],
+    bgm:   'assets/audio/bgm1.mp3',
+  },
+  {
+    name: 'themeB',
+    folder: 'assets/images/themeB',
+    files: ['face00.png', 'face02.png', 'face03.png', 'face04.png', 'face05.png'],
+    bgm:   'assets/audio/bgm2.mp3',
+  },
+];
+
+let currentSkin = null; // 現在選択中のテーマ
+
+// テーマをランダムに選択して画像・BGMを切り替える
+function applyRandomSkin(){
+  currentSkin = SKIN_SETS[Math.floor(Math.random() * SKIN_SETS.length)];
+
+  // 画像を読み込む
+  FACE_TYPES.forEach((type, i) => {
+    const url = `${currentSkin.folder}/${currentSkin.files[i]}`;
+    const img = new Image();
+    img.onload  = ()=>{ type.image = img; };
+    img.onerror = ()=>{
+      type.image = null;
+      console.warn(`表情画像が見つかりません(プレースホルダー使用): ${url}`);
+    };
+    type.image = null; // 読み込み中はプレースホルダーにフォールバック
+    img.src = url;
+  });
+
+  // BGMを切り替える(再生中なら一度止めて差し替え)
+  pauseBgm();
+  bgmEl.src = currentSkin.bgm;
+  bgmEl.load();
 }
-window.setFaceImage = setFaceImage; // 動作確認用にグローバルへ公開
-
-// assets/images/face0.png 〜 face4.png を自動読み込み。
-// 置いてあれば自動でプレースホルダーから切り替わります。
-FACE_TYPES.forEach(type => setFaceImage(type.id, `assets/images/face${type.id}.png`));
-
-// --- BGM ---
-// ご用意のBGMファイルは下記の場所に "bgm.mp3" という名前で置いてください。
-//   assets/audio/bgm.mp3   (MP3形式)
-const BGM_SRC = 'assets/audio/bgm.mp3';
 
 // --- 物理 / フィールド ---
 const LOGICAL_W = 320;
@@ -46,14 +72,12 @@ const FLOOR_RESTITUTION = 0.18;
 const WALL_RESTITUTION = 0.3;
 const VELOCITY_DAMPING = 0.992;
 const COLLISION_ITER = 3;
-const TARGET_COUNT = 22;     // フィールドに保つ顔の数
+const TARGET_COUNT = 50;     // フィールドに保つ顔の数
 const CLEAR_DURATION = 0.26; // 消去アニメ時間(秒)
 const ADJACENT_FACTOR = 1.3; // つなげられる距離の許容係数
 
 // --- タイマー ---
-const TIMER_SECONDS = 20;    // 顔を消すたびにこの値に戻る
-const DROP_INTERVAL = 5;     // この秒数だけタイマーが減るたびに追加で顔を落とす
-const DROP_COUNT = 4;        // 一度に落とす顔の数
+const TIMER_SECONDS = 40;    // 顔を消すたびにこの値に戻る
 
 /* ========================================================= */
 
@@ -147,9 +171,6 @@ function startTimer(){
     if(isGameOver) return;
     timeLeft -= 1;
     updateTimerDisplay();
-    if(timeLeft > 0 && timeLeft % DROP_INTERVAL === 0){
-      spawnMultiple(DROP_COUNT);
-    }
     if(timeLeft <= 0){
       triggerGameOver();
     }
@@ -157,7 +178,6 @@ function startTimer(){
 }
 
 /* ===================== BGM ===================== */
-bgmEl.src = BGM_SRC;
 bgmEl.addEventListener('error', ()=>{
   console.warn('BGMファイルが見つかりません。配置場所を確認してください:', BGM_SRC);
 });
@@ -437,7 +457,12 @@ function onUp(){
   dragging = false;
   if(chain.length >= 3){
     addScore(chain.length);
-    resetTimer();
+    // 5個以上消したとき(n-4)秒追加。タイマー上限はTIMER_SECONDSまで
+    const bonus = Math.max(0, chain.length - 4);
+    if(bonus > 0){
+      timeLeft = Math.min(timeLeft + bonus, TIMER_SECONDS);
+      updateTimerDisplay();
+    }
     for(const b of chain){ b.clearing = true; }
   }
   clearSelection();
@@ -461,6 +486,7 @@ function restartGame(){
   score = 0;
   scoreEl.textContent = score;
   resetTimer();
+  applyRandomSkin(); // テーマ・BGMをランダム選択
   fillField();
   overlayEl.classList.add('hidden');
   startTimer();
@@ -469,6 +495,19 @@ function restartGame(){
 
 retryBtn.addEventListener('click', restartGame);
 resetBtn.addEventListener('click', restartGame);
+
+const shuffleBtn = document.getElementById('shuffle-btn');
+shuffleBtn.addEventListener('click', ()=>{
+  if(isGameOver) return;
+  // -5秒ペナルティ(残り時間が5秒以下の場合は1秒まで減らす)
+  timeLeft = Math.max(1, timeLeft - 5);
+  updateTimerDisplay();
+  // 全ボールを消去して新しい顔を40個落とす
+  balls = [];
+  for(let i=0;i<TARGET_COUNT;i++){
+    setTimeout(()=>{ if(!isGameOver) spawnBall(); }, i*30);
+  }
+});
 
 /* ===================== メインループ ===================== */
 let lastT = performance.now();
@@ -482,6 +521,7 @@ function loop(now){
 }
 
 /* ===================== 初期化 ===================== */
+applyRandomSkin(); // 最初のテーマをランダム選択
 fillField();
 updateTimerDisplay();
 startTimer();
