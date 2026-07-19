@@ -73,10 +73,33 @@ body{
 /* ---------- stat bar ---------- */
 #stat-bar{
   display:grid;
-  grid-template-columns:repeat(2,1fr);
+  grid-template-columns:1fr 1fr auto;
   gap:8px;
   margin-bottom:8px;
+  align-items:stretch;
 }
+.shuffle-btn{
+  border:none;
+  background:linear-gradient(135deg, #C9B6E4, #9B7FCC);
+  color:#FFFFFF;
+  border-radius:14px;
+  padding:6px 10px;
+  cursor:pointer;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:1px;
+  font-family:var(--face-body);
+  transition:transform .15s ease, filter .15s ease;
+  line-height:1.2;
+}
+.shuffle-btn:hover{ transform:scale(1.05); }
+.shuffle-btn:active{ transform:scale(0.95); }
+.shuffle-btn:focus-visible{ outline:3px solid #6EC6FF; outline-offset:2px; }
+.shuffle-btn:disabled{ filter:grayscale(0.6) opacity(0.5); cursor:not-allowed; }
+.shuffle-label{ font-size:0.65rem; font-weight:700; }
+.shuffle-cost{ font-size:0.6rem; opacity:0.85; }
 .stat{
   background:var(--cream);
   border-radius:14px;
